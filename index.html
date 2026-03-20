@@ -1,0 +1,221 @@
+-<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nutrabay SOP Trainer</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700&family=DM+Serif+Display&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root { --red: #CC3300; --redlt: #fff0ec; --ink: #1a1a1a; --muted: #6b6b6b; --line: #e5e5e3; --bg: #f7f7f5; --white: #ffffff; --grn: #1D9E75; --grnlt: #e1f5ee; }
+    body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--ink); min-height: 100vh; }
+    header { background: var(--white); border-bottom: 1px solid var(--line); padding: 14px 28px; display: flex; align-items: center; gap: 10px; }
+    header .dot { width:10px; height:10px; background:var(--red); border-radius:50%; }
+    header .name { font-family:'DM Serif Display',serif; font-size:20px; }
+    .wrap { display: grid; grid-template-columns: 1fr 1fr; min-height: calc(100vh - 53px); }
+    @media(max-width:700px){ .wrap{ grid-template-columns:1fr; } }
+    .left { background: var(--white); border-right: 1px solid var(--line); padding: 28px; display: flex; flex-direction: column; gap: 16px; }
+    .title { font-family:'DM Serif Display',serif; font-size:24px; }
+    .tabs { display:flex; border:1.5px solid var(--line); border-radius:8px; overflow:hidden; margin-bottom: 10px; }
+    .tab { flex:1; padding:9px; font-size:13px; font-weight:600; cursor:pointer; border:none; background:var(--bg); color:var(--muted); }
+    .tab.on { background:var(--ink); color:#fff; }
+    .dropzone { border:2px dashed #ccc; border-radius:12px; padding:40px 20px; text-align:center; cursor:pointer; background:var(--bg); transition: 0.3s; }
+    .dropzone:hover { border-color: var(--red); background: #fff; }
+    #fileinput { display:none; }
+    textarea { min-height:230px; border:1.5px solid var(--line); border-radius:10px; padding:13px; width:100%; font-family:inherit; resize: vertical; }
+    .btn { background: var(--ink); color: #fff; border: none; border-radius: 10px; padding: 15px; font-weight: 700; cursor: pointer; width: 100%; font-size: 16px; }
+    .btn:disabled { background:#ccc; cursor: not-allowed; }
+    .right { padding: 28px; overflow-y: auto; background: var(--bg); }
+    .card { background:#fff; border:1px solid var(--line); border-radius:12px; margin-bottom:20px; box-shadow: 0 2px 4px rgba(0,0,0,0.02); }
+    .card-head { padding:15px; background:#fcfcfc; border-bottom:1px solid var(--line); font-weight:700; font-size: 18px; color: var(--red); }
+    .card-body { padding:20px; line-height: 1.6; }
+    .qopt { padding:12px; border:1.5px solid var(--line); border-radius:8px; margin-top:10px; cursor:pointer; transition: 0.2s; background: var(--white); }
+    .qopt:hover { border-color: var(--ink); background: var(--bg); }
+    .qopt.right { background:var(--grnlt); color:var(--grn); border-color: var(--grn); font-weight: 600; }
+    .qopt.wrong { background:var(--redlt); color:var(--red); border-color: var(--red); }
+    .errbox { background:#fff0ec; color:#cc3300; padding:15px; border-radius:10px; border:1.5px solid #f5c4b3; margin-top:15px; font-size:13px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="dot"></div>
+  <div class="name">Nutrabay SOP Trainer</div>
+</header>
+
+<div class="wrap">
+  <div class="left">
+    <h2 class="title">Create Training</h2>
+    <div class="tabs">
+      <button class="tab on" id="tpdf" onclick="switchTab('pdf')">📄 PDF SOP</button>
+      <button class="tab" id="ttext" onclick="switchTab('text')">✏️ Paste Text</button>
+    </div>
+
+    <div id="pdfsec">
+      <div class="dropzone" id="dz" onclick="document.getElementById('fileinput').click()">
+        <strong>Click to upload SOP PDF</strong><br>
+        <span style="font-size:12px; color:var(--muted)">Max 5MB</span>
+      </div>
+      <input type="file" id="fileinput" accept="application/pdf" onchange="handleFile(event)">
+      <div id="status" style="font-size:13px; margin-top:10px; font-weight:600;"></div>
+    </div>
+
+    <div id="textsec" style="display:none;">
+      <textarea id="soptext" placeholder="Paste your Standard Operating Procedure here..."></textarea>
+    </div>
+
+    <button class="btn" id="genbtn" onclick="generate()">⚡ Generate Training</button>
+    <div id="debug-error"></div>
+  </div>
+
+  <div class="right" id="output">
+    <div style="text-align:center; opacity:0.4; margin-top:100px;">
+      <p style="font-size:40px;">📂</p>
+      <p>Upload a document to generate your training module</p>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js"></script>
+<script>
+  const API_KEY = 'AIzaSyD1yVpRm0t5mLS50M3NyQIaRdk1Zi4mLjw'; 
+  const pdfjsLib = window['pdfjs-dist/build/pdf'];
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.worker.min.js';
+
+  let mode = 'pdf';
+  let extractedText = '';
+
+  function switchTab(t) {
+    mode = t;
+    document.getElementById('tpdf').classList.toggle('on', t === 'pdf');
+    document.getElementById('ttext').classList.toggle('on', t === 'text');
+    document.getElementById('pdfsec').style.display = t === 'pdf' ? 'block' : 'none';
+    document.getElementById('textsec').style.display = t === 'text' ? 'block' : 'none';
+  }
+
+  async function handleFile(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    
+    const status = document.getElementById('status');
+    status.innerHTML = '<span style="color:var(--ink)">⏳ Reading PDF...</span>';
+    
+    const reader = new FileReader();
+    reader.onload = async function() {
+      try {
+        const typedarray = new Uint8Array(this.result);
+        const pdf = await pdfjsLib.getDocument(typedarray).promise;
+        let fullText = "";
+        
+        for (let i = 1; i <= pdf.numPages; i++) {
+          const page = await pdf.getPage(i);
+          const content = await page.getTextContent();
+          fullText += content.items.map(s => s.str).join(" ") + " ";
+        }
+        
+        extractedText = fullText;
+        status.innerHTML = `<span style="color:var(--grn)">✅ PDF Loaded (${pdf.numPages} pages)</span>`;
+      } catch (err) {
+        console.error(err);
+        status.innerHTML = `<span style="color:var(--red)">❌ Error: ${err.message}</span>`;
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  async function generate() {
+    const content = (mode === 'pdf') ? extractedText : document.getElementById('soptext').value;
+    
+    if (!content || content.trim().length < 50) {
+      alert("Please upload a PDF or paste at least 50 characters of text.");
+      return;
+    }
+
+    const btn = document.getElementById('genbtn');
+    const out = document.getElementById('output');
+    const debug = document.getElementById('debug-error');
+    
+    btn.disabled = true;
+    btn.innerText = "Analyzing SOP...";
+    debug.innerHTML = "";
+    out.innerHTML = `<div style="text-align:center; padding-top:50px;">🧠 AI is creating your training module...</div>`;
+
+    const prompt = `You are a corporate trainer. Analyze the following SOP and return ONLY a valid JSON object. 
+    JSON Structure: 
+    {
+      "summary": ["point1", "point2"],
+      "training": [{"title": "Step Name", "desc": "Explanation"}],
+      "quiz": [{"q": "Question text?", "options": ["A", "B", "C", "D"], "answer": 0}]
+    }
+    SOP Content: ${content.substring(0, 8000)}`;
+
+    try {
+      // USING GEMINI 3 FLASH (LATEST MARCH 2026)
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${API_KEY}`;
+      
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) throw new Error(data.error ? data.error.message : "API Error");
+
+      const rawText = data.candidates[0].content.parts[0].text;
+      const jsonStr = rawText.match(/\{[\s\S]*\}/)[0];
+      const result = JSON.parse(jsonStr);
+      
+      renderResult(result);
+
+    } catch (err) {
+      debug.innerHTML = `<div class="errbox"><strong>Error:</strong> ${err.message}</div>`;
+      out.innerHTML = `<p style="text-align:center; color:var(--red)">Failed to generate training. Please check the error box.</p>`;
+    } finally {
+      btn.disabled = false;
+      btn.innerText = "⚡ Generate Training";
+    }
+  }
+
+  function renderResult(data) {
+    let html = `<div class="card"><div class="card-head">📋 Core Summary</div><div class="card-body"><ul>` + 
+      data.summary.map(s => `<li>${s}</li>`).join('') + `</ul></div></div>`;
+
+    html += `<div class="card"><div class="card-head">📚 Detailed Training</div><div class="card-body">` + 
+      data.training.map((t, i) => `
+        <div style="margin-bottom:15px;">
+          <h4 style="color:var(--ink)">${i+1}. ${t.title}</h4>
+          <p style="color:var(--muted); font-size:14px;">${t.desc}</p>
+        </div>
+      `).join('') + `</div></div>`;
+
+    html += `<div class="card"><div class="card-head">❓ Knowledge Check</div><div class="card-body">` + 
+      data.quiz.map((q, qi) => `
+        <div id="Q${qi}" style="margin-bottom:20px;">
+          <p><strong>${qi+1}. ${q.q}</strong></p>
+          ${q.options.map((o, oi) => `
+            <div class="qopt" onclick="checkAnswer(${qi}, ${oi}, ${q.answer})">${o}</div>
+          `).join('')}
+        </div>
+      `).join('') + `</div></div>`;
+
+    document.getElementById('output').innerHTML = html;
+  }
+
+  function checkAnswer(questionIndex, selectedIndex, correctIndex) {
+    const parent = document.getElementById('Q' + questionIndex);
+    const options = parent.querySelectorAll('.qopt');
+    
+    options.forEach((opt, idx) => {
+      opt.style.pointerEvents = 'none'; // Disable further clicks
+      if (idx === correctIndex) {
+        opt.classList.add('right');
+      } else if (idx === selectedIndex) {
+        opt.classList.add('wrong');
+      }
+    });
+  }
+</script>
+</body>
+</html>
